@@ -1,0 +1,49 @@
+<svg width="40" height="40" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <g transform="scale(0.3125)">
+        <circle
+                cx="64"
+                cy="64"
+                r="36"
+                fill="url(#planet)"
+        />
+
+        <ellipse
+                cx="64"
+                cy="64"
+                rx="52"
+                ry="18"
+                transform="rotate(-20 64 64)"
+                stroke="url(#planet)"
+                stroke-width="8"
+                fill="none"
+        />
+
+<!--        <path-->
+<!--                d="M48 47L57 47L64 57L71 47L80 47L69 61L80 81L71 81L64 67L57 81L48 81L59 61Z"-->
+<!--                fill="white"-->
+<!--        />-->
+        <path
+                d="M48 46L57 46L64 58L71 46L80 46L69 62L80 82L71 82L64 70L57 82L48 82L59 62Z"
+                fill="white"/>
+        <circle
+                cx="96"
+                cy="32"
+                r="6"
+                fill="#6B57FF"
+        />
+    </g>
+
+    <defs>
+        <linearGradient
+                id="planet"
+                x1="12"
+                y1="12"
+                x2="116"
+                y2="116"
+                gradientUnits="userSpaceOnUse">
+            <stop offset="0.10" stop-color="#3BEA62"/>
+            <stop offset="0.55" stop-color="#3C99CC"/>
+            <stop offset="1.00" stop-color="#6B57FF"/>
+        </linearGradient>
+    </defs>
+</svg>

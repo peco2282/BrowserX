@@ -16,9 +16,17 @@
         BrowserX is an integrated browser for IntelliJ IDEA.
         ]]></description>
 
+    <change-notes><![CDATA[
+        <ul>
+            <li>Add support for IntelliJ IDEA 2026.2.</li>
+        </ul>
+    ]]></change-notes>
+
     <!-- Product and plugin compatibility requirements.
          Read more: https://plugins.jetbrains.com/docs/intellij/plugin-compatibility.html -->
     <depends>com.intellij.modules.platform</depends>
+    <!--suppress PluginXmlValidity -->
+    <depends>com.intellij.modules.jcef</depends>
 
     <resource-bundle>messages.MessageBundle</resource-bundle>
 

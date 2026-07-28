@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Add support for IntelliJ IDEA 2026.2.
+
 ## [1.0.0] - 2026-07-25
 
 ### Added

@@ -22,7 +22,14 @@ data class BrowserXState(
   var tabs: MutableList<TabState> = mutableListOf(),
   var selectedIndex: Int = 0,
   var bookmarks: MutableList<BookmarkState> = mutableListOf(),
-  var histories: MutableList<HistoryState> = mutableListOf()
+  var histories: MutableList<HistoryState> = mutableListOf(),
+  var homeUrl: String = BrowserController.HOME_URL,
+  var searchUrl: String = "https://www.google.com/search?q={query}",
+  var restoreTabs: Boolean = true,
+  var historyEnabled: Boolean = true,
+  var historyLimit: Int = 1000,
+  var downloadDirectory: String = "",
+  var maxLoadedTabs: Int = 8
 )
 
 @Service(Service.Level.APP)

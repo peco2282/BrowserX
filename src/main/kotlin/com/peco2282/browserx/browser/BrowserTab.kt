@@ -3,10 +3,12 @@ package com.peco2282.browserx.browser
 import java.awt.Component
 import java.util.*
 
-class BrowserTab {
+class BrowserTab(
+  val isPrivate: Boolean = false
+) {
   val id: UUID = UUID.randomUUID()
 
-  val view = BrowserView()
+  val view = BrowserView(isPrivate)
 
   val controller = BrowserController(view)
 
@@ -25,6 +27,19 @@ class BrowserTab {
 
   val state: BrowserState
     get() = controller.state
+
+  var lastActivatedAt: Long = 0
+    private set
+
+  fun activate() {
+    lastActivatedAt = System.nanoTime()
+    view.activate()
+  }
+
+  fun suspend() = view.suspend()
+
+  val isLoaded: Boolean
+    get() = view.isLoaded
 
   fun dispose() = controller.dispose()
 

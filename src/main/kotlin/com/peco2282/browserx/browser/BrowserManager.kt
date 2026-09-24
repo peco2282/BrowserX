@@ -33,7 +33,7 @@ class BrowserManager {
   init {
     val settings = BrowserXSettings.getInstance()
     val state = settings.state
-    if (state.tabs.isEmpty()) {
+    if (!state.restoreTabs || state.tabs.isEmpty()) {
       newTab()
     } else {
       state.tabs.forEach { tabState ->
@@ -49,13 +49,14 @@ class BrowserManager {
   fun addHistory(url: String, title: String) {
     if (url.startsWith("about:")) return
     val settings = BrowserXSettings.getInstance()
+    if (!settings.state.historyEnabled) return
 
     if (settings.state.histories.firstOrNull()?.url == url) return
 
     val history = HistoryState(url, title, System.currentTimeMillis())
     settings.state.histories.add(0, history)
-    // Max 1000
-    if (settings.state.histories.size > 1000) {
+    val limit = settings.state.historyLimit.coerceIn(0, 10_000)
+    while (settings.state.histories.size > limit) {
       settings.state.histories.removeAt(settings.state.histories.size - 1)
     }
     listeners.forEach { it.onHistoriesChanged() }
@@ -80,10 +81,21 @@ class BrowserManager {
 
   fun getHistories(): List<HistoryState> = BrowserXSettings.getInstance().state.histories
 
+  fun clearHistory() {
+    BrowserXSettings.getInstance().state.histories.clear()
+    listeners.forEach { it.onHistoriesChanged() }
+  }
+
   fun saveState() {
     val settings = BrowserXSettings.getInstance()
-    settings.state.tabs = tabs.map { TabState(it.url, it.title) }.toMutableList()
-    settings.state.selectedIndex = tabs.indexOf(currentTab).coerceAtLeast(0)
+    if (!settings.state.restoreTabs) {
+      settings.state.tabs.clear()
+      settings.state.selectedIndex = 0
+      return
+    }
+    val persistentTabs = tabs.filterNot { it.isPrivate }
+    settings.state.tabs = persistentTabs.map { TabState(it.url, it.title) }.toMutableList()
+    settings.state.selectedIndex = persistentTabs.indexOf(currentTab).coerceAtLeast(0)
   }
 
   fun addListener(listener: Listener) {
@@ -96,13 +108,14 @@ class BrowserManager {
 
 
   fun newTab(
-    url: String = BrowserController.HOME_URL,
-    select: Boolean = true
+    url: String = BrowserXSettings.getInstance().state.homeUrl.ifBlank { BrowserController.HOME_URL },
+    select: Boolean = true,
+    isPrivate: Boolean = false
   ): BrowserTab {
-    val tab = BrowserTab()
+    val tab = BrowserTab(isPrivate)
     tab.controller.addListener(object : BrowserListener {
       override fun onStateChanged(state: BrowserState) {
-        if (!state.isLoading && state.url.isNotEmpty()) {
+        if (!tab.isPrivate && !state.isLoading && state.url.isNotEmpty()) {
           addHistory(state.url, state.title)
         }
         listeners.forEach { listener ->
@@ -112,14 +125,18 @@ class BrowserManager {
       }
 
       override fun onOpenNewTab(url: String) {
-        newTab(url)
+        newTab(url, isPrivate = tab.isPrivate)
       }
     })
     tabs += tab
     if (select) {
       currentTab = tab
+      tab.activate()
     }
     tab.controller.open(url)
+    if (select) {
+      enforceLoadedTabLimit()
+    }
     listeners.forEach {
       it.onTabAdded(tab)
     }
@@ -140,6 +157,8 @@ class BrowserManager {
       return
 
     currentTab = tab
+    tab.activate()
+    enforceLoadedTabLimit()
     listeners.forEach {
       it.onCurrentTabChanged(tab)
     }
@@ -154,6 +173,7 @@ class BrowserManager {
   }
 
   fun close(tab: BrowserTab) {
+    val removedIndex = tabs.indexOf(tab)
     if (!tabs.remove(tab))
       return
 
@@ -164,14 +184,13 @@ class BrowserManager {
 
     when {
       tabs.isEmpty() -> {
-        currentTab = null
-        listeners.forEach {
-          it.onCurrentTabChanged(null)
-        }
+        newTab()
       }
 
       currentTab == tab -> {
-        currentTab = tabs.last()
+        currentTab = tabs[removedIndex.coerceAtMost(tabs.lastIndex)]
+        currentTab?.activate()
+        enforceLoadedTabLimit()
         listeners.forEach {
           it.onCurrentTabChanged(currentTab)
         }
@@ -205,8 +224,20 @@ class BrowserManager {
 
   operator fun get(index: Int): BrowserTab = tabs[index]
 
+  private fun enforceLoadedTabLimit() {
+    val limit = BrowserXSettings.getInstance().state.maxLoadedTabs.coerceAtLeast(1)
+    val loadedBackgroundTabs = tabs
+      .filter { it !== currentTab && it.isLoaded }
+      .sortedBy { it.lastActivatedAt }
+    val excess = (tabs.count { it.isLoaded } - limit).coerceAtLeast(0)
+    loadedBackgroundTabs.take(excess).forEach { it.suspend() }
+  }
+
   fun dispose() {
-    closeAll()
+    saveState()
+    tabs.forEach { it.dispose() }
+    tabs.clear()
+    currentTab = null
     listeners.clear()
   }
 }

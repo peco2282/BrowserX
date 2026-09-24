@@ -1,6 +1,8 @@
 package com.peco2282.browserx.browser
 
 import com.peco2282.browserx.MessageBundle
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 
 class BrowserController(
   private val view: BrowserView
@@ -12,6 +14,7 @@ class BrowserController(
 
   fun open(url: String) {
     val trimmedUrl = url.trim()
+    if (trimmedUrl.isEmpty()) return
 
     @Suppress("HttpUrlsUsage")
     val target = when {
@@ -22,15 +25,38 @@ class BrowserController(
 
       trimmedUrl.contains("://") -> trimmedUrl
       trimmedUrl.contains(".") && !trimmedUrl.contains(" ") -> "https://$trimmedUrl"
-      else -> "https://www.google.com/search?q=${trimmedUrl.replace(" ", "+")}"
+      else -> {
+        val encoded = URLEncoder.encode(trimmedUrl, StandardCharsets.UTF_8)
+        BrowserXSettings.getInstance().state.searchUrl
+          .takeIf { it.contains("{query}") }
+          ?.replace("{query}", encoded)
+          ?: "https://www.google.com/search?q=$encoded"
+      }
     }
 
     view.load(target)
   }
 
-  fun home() = open(HOME_URL)
+  fun home() = open(BrowserXSettings.getInstance().state.homeUrl.ifBlank { HOME_URL })
 
   fun reload() = view.reload()
+
+  fun reloadIgnoringCache() = view.reloadIgnoringCache()
+
+  fun stop() = view.stop()
+
+  fun find(text: String, forward: Boolean = true, findNext: Boolean = false) =
+    view.find(text, forward, findNext)
+
+  fun stopFinding() = view.stopFinding()
+
+  fun zoomIn() = view.changeZoom(0.5)
+
+  fun zoomOut() = view.changeZoom(-0.5)
+
+  fun resetZoom() = view.resetZoom()
+
+  fun openDevTools() = view.openDevTools()
 
   fun back() {
     if (view.state.canGoBack) {

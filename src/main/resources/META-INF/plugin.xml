@@ -35,10 +35,28 @@
     <extensions defaultExtensionNs="com.intellij">
         <toolWindow id="BrowserX"
                     factoryClass="com.peco2282.browserx.toolWindow.BrowserToolWindowFactory"
-                    icon="AllIcons.Toolwindows.ToolWindowPalette"
+                    icon="/icons/browserX.svg"
                     anchor="right"
                     canCloseContents="false"
         />
+        <applicationConfigurable
+                id="com.peco2282.browserx.settings"
+                displayName="BrowserX"
+                instance="com.peco2282.browserx.browser.BrowserXConfigurable"/>
     </extensions>
+
+    <actions>
+        <action id="com.peco2282.browserx.OpenInBrowserX"
+                class="com.peco2282.browserx.actions.OpenInBrowserXAction"
+                text="Open in BrowserX"
+                description="Open the selected HTML file or URL in BrowserX"
+                icon="/icons/browserX.svg">
+            <add-to-group group-id="RevealGroup" anchor="after" relative-to-action="OpenInBrowserGroup"/>
+            <add-to-group group-id="ViewMenu" anchor="after" relative-to-action="OpenInBrowserGroup"/>
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+            <add-to-group group-id="ConsoleEditorPopupMenu" anchor="last"/>
+            <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+        </action>
+    </actions>
 
 </idea-plugin>

@@ -3,7 +3,11 @@ package com.peco2282.browserx.toolWindow
 import com.intellij.icons.AllIcons
 import com.intellij.notification.Notification
 import com.intellij.notification.Notifications
+import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.actionSystem.CustomShortcutSet
 import com.intellij.openapi.components.service
+import com.intellij.openapi.options.ShowSettingsUtil
+import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.JBPopupMenu
 import com.intellij.ui.components.JBTabbedPane
@@ -11,17 +15,22 @@ import com.intellij.ui.components.JBTextField
 import com.peco2282.browserx.MessageBundle
 import com.peco2282.browserx.browser.*
 import java.awt.BorderLayout
+import java.awt.Color
 import java.awt.Dimension
 import java.awt.FlowLayout
+import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.Transferable
 import java.awt.dnd.*
+import java.awt.event.InputEvent
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import javax.swing.JButton
+import javax.swing.JLabel
 import javax.swing.JMenuItem
 import javax.swing.JPanel
+import javax.swing.KeyStroke
 import javax.swing.SwingUtilities
 import javax.swing.event.ChangeEvent
 import javax.swing.event.ChangeListener
@@ -53,10 +62,15 @@ class BrowserPanel(
   private val bookmarksButton = JButton(AllIcons.Gutter.Bookmark).apply(buttonInitializer)
   private val historyButton = JButton(AllIcons.General.History).apply(buttonInitializer)
   private val newTabButton = JButton(AllIcons.General.Add).apply(buttonInitializer)
+  private val devToolsButton = JButton(AllIcons.Actions.StartDebugger).apply(buttonInitializer)
+  private val moreButton = JButton("⋮").apply(buttonInitializer)
+  private val securityLabel = JLabel()
 
   private val urlField = JBTextField()
 
   private val goButton = JButton(MessageBundle.message("button.go"))
+  private val findField = JBTextField()
+  private val findPanel = JPanel(BorderLayout(4, 0))
 
   init {
     val navigation = JPanel(FlowLayout(FlowLayout.LEFT, 4, 4))
@@ -69,20 +83,30 @@ class BrowserPanel(
     navigation.add(bookmarksButton)
     navigation.add(historyButton)
     navigation.add(newTabButton)
+    navigation.add(devToolsButton)
+    navigation.add(moreButton)
 
     val toolbar = JPanel(BorderLayout())
 
     toolbar.add(navigation, BorderLayout.WEST)
-    toolbar.add(urlField, BorderLayout.CENTER)
+    val addressPanel = JPanel(BorderLayout(4, 0))
+    addressPanel.add(securityLabel, BorderLayout.WEST)
+    addressPanel.add(urlField, BorderLayout.CENTER)
+    toolbar.add(addressPanel, BorderLayout.CENTER)
     toolbar.add(goButton, BorderLayout.EAST)
 
-    add(toolbar, BorderLayout.NORTH)
+    val topPanel = JPanel(BorderLayout())
+    topPanel.add(toolbar, BorderLayout.NORTH)
+    configureFindPanel()
+    topPanel.add(findPanel, BorderLayout.SOUTH)
+    add(topPanel, BorderLayout.NORTH)
     add(tabs, BorderLayout.CENTER)
 
     manager.addListener(this)
 
     registerToolbar()
     registerTabs()
+    registerShortcuts()
 
     manager.allTabs.forEach {
       addTab(it)
@@ -95,6 +119,78 @@ class BrowserPanel(
     historyButton.isEnabled = manager.getHistories().isNotEmpty()
   }
 
+  private fun registerShortcuts() {
+    val menuMask = Toolkit.getDefaultToolkit().menuShortcutKeyMaskEx
+
+    registerShortcut(KeyStroke.getKeyStroke('L'.code, menuMask)) {
+      urlField.requestFocusInWindow()
+      urlField.selectAll()
+    }
+    registerShortcut(KeyStroke.getKeyStroke('T'.code, menuMask)) {
+      openNewTab()
+    }
+    registerShortcut(KeyStroke.getKeyStroke('W'.code, menuMask)) {
+      closeCurrentTab()
+    }
+    registerShortcut(KeyStroke.getKeyStroke('R'.code, menuMask)) {
+      reloadOrStopCurrentTab()
+    }
+    registerShortcut(KeyStroke.getKeyStroke('F'.code, menuMask)) {
+      showFindBar()
+    }
+    registerShortcut(KeyStroke.getKeyStroke('+'.code, menuMask)) {
+      manager.currentTab?.controller?.zoomIn()
+    }
+    registerShortcut(KeyStroke.getKeyStroke('='.code, menuMask)) {
+      manager.currentTab?.controller?.zoomIn()
+    }
+    registerShortcut(KeyStroke.getKeyStroke('-'.code, menuMask)) {
+      manager.currentTab?.controller?.zoomOut()
+    }
+    registerShortcut(KeyStroke.getKeyStroke('0'.code, menuMask)) {
+      manager.currentTab?.controller?.resetZoom()
+    }
+    val devToolsMask = if (com.intellij.openapi.util.SystemInfo.isMac) {
+      menuMask or InputEvent.ALT_DOWN_MASK
+    } else {
+      menuMask or InputEvent.SHIFT_DOWN_MASK
+    }
+    registerShortcut(KeyStroke.getKeyStroke('I'.code, devToolsMask)) {
+      manager.currentTab?.controller?.openDevTools()
+    }
+    registerShortcut(KeyStroke.getKeyStroke("alt LEFT")) {
+      goBack()
+    }
+    registerShortcut(KeyStroke.getKeyStroke("alt RIGHT")) {
+      goForward()
+    }
+    registerShortcut(KeyStroke.getKeyStroke("ctrl TAB")) {
+      selectRelativeTab(1)
+    }
+    registerShortcut(KeyStroke.getKeyStroke("ctrl shift TAB")) {
+      selectRelativeTab(-1)
+    }
+    registerShortcut(KeyStroke.getKeyStroke("ESCAPE")) {
+      if (findPanel.isVisible) hideFindBar()
+    }
+  }
+
+  private fun registerShortcut(keyStroke: KeyStroke, action: () -> Unit) {
+    object : DumbAwareAction() {
+      override fun actionPerformed(event: AnActionEvent) {
+        action()
+      }
+    }.registerCustomShortcutSet(CustomShortcutSet(keyStroke), this)
+  }
+
+  private fun selectRelativeTab(offset: Int) {
+    if (manager.size < 2) return
+    val current = manager.currentTab ?: return
+    val currentIndex = manager.indexOf(current)
+    val targetIndex = (currentIndex + offset + manager.size) % manager.size
+    manager.select(targetIndex)
+  }
+
   private fun registerToolbar() {
     backButton.addActionListener {
       manager.currentTab?.controller?.back()
@@ -105,7 +201,7 @@ class BrowserPanel(
     }
 
     reloadButton.addActionListener {
-      manager.currentTab?.controller?.reload()
+      reloadOrStopCurrentTab()
     }
 
     homeButton.addActionListener {
@@ -171,6 +267,10 @@ class BrowserPanel(
           item.toolTipText = history.url
           popup.add(item)
         }
+        popup.addSeparator()
+        popup.add(JMenuItem(MessageBundle.message("history.clear")).apply {
+          addActionListener { manager.clearHistory() }
+        })
       }
       popup.show(historyButton, 0, historyButton.height)
     }
@@ -193,6 +293,109 @@ class BrowserPanel(
 
     newTabButton.addActionListener {
       manager.newTab()
+    }
+
+    devToolsButton.toolTipText = MessageBundle.message("devtools.open")
+    devToolsButton.addActionListener {
+      manager.currentTab?.controller?.openDevTools()
+    }
+
+    moreButton.addActionListener {
+      showMoreMenu()
+    }
+  }
+
+  private fun configureFindPanel() {
+    val controls = JPanel(FlowLayout(FlowLayout.RIGHT, 2, 2))
+    val previous = JButton("↑").apply(buttonInitializer)
+    val next = JButton("↓").apply(buttonInitializer)
+    val close = JButton("×").apply(buttonInitializer)
+    findPanel.add(JLabel(MessageBundle.message("find.label")), BorderLayout.WEST)
+    findPanel.add(findField, BorderLayout.CENTER)
+    controls.add(previous)
+    controls.add(next)
+    controls.add(close)
+    findPanel.add(controls, BorderLayout.EAST)
+    findPanel.isVisible = false
+
+    findField.document.addDocumentListener(object : javax.swing.event.DocumentListener {
+      override fun insertUpdate(event: javax.swing.event.DocumentEvent) = find(false)
+      override fun removeUpdate(event: javax.swing.event.DocumentEvent) = find(false)
+      override fun changedUpdate(event: javax.swing.event.DocumentEvent) = find(false)
+    })
+    findField.addActionListener { find(true) }
+    previous.addActionListener { find(true, false) }
+    next.addActionListener { find(true, true) }
+    close.addActionListener { hideFindBar() }
+  }
+
+  private fun find(findNext: Boolean, forward: Boolean = true) {
+    manager.currentTab?.controller?.find(findField.text, forward, findNext)
+  }
+
+  private fun showFindBar() {
+    findPanel.isVisible = true
+    findField.requestFocusInWindow()
+    findField.selectAll()
+    revalidate()
+  }
+
+  private fun hideFindBar() {
+    manager.currentTab?.controller?.stopFinding()
+    findPanel.isVisible = false
+    revalidate()
+  }
+
+  private fun showMoreMenu() {
+    val popup = JBPopupMenu()
+    popup.add(JMenuItem(MessageBundle.message("menu.private.tab")).apply {
+      addActionListener { manager.newTab(isPrivate = true) }
+    })
+    popup.add(JMenuItem(MessageBundle.message("menu.find")).apply {
+      addActionListener { showFindBar() }
+    })
+    popup.add(JMenuItem(MessageBundle.message("devtools.open")).apply {
+      addActionListener { manager.currentTab?.controller?.openDevTools() }
+    })
+    popup.addSeparator()
+    popup.add(JMenuItem(MessageBundle.message("menu.zoom.in")).apply {
+      addActionListener { manager.currentTab?.controller?.zoomIn() }
+    })
+    popup.add(JMenuItem(MessageBundle.message("menu.zoom.out")).apply {
+      addActionListener { manager.currentTab?.controller?.zoomOut() }
+    })
+    popup.add(JMenuItem(MessageBundle.message("menu.zoom.reset")).apply {
+      addActionListener { manager.currentTab?.controller?.resetZoom() }
+    })
+    popup.addSeparator()
+    popup.add(JMenuItem(MessageBundle.message("menu.reload.no.cache")).apply {
+      addActionListener { manager.currentTab?.controller?.reloadIgnoringCache() }
+    })
+    popup.add(JMenuItem(MessageBundle.message("menu.clear.data")).apply {
+      addActionListener { clearBrowsingData() }
+    })
+    popup.add(JMenuItem(MessageBundle.message("menu.settings")).apply {
+      addActionListener {
+        ShowSettingsUtil.getInstance().showSettingsDialog(project, BrowserXConfigurable::class.java)
+      }
+    })
+    popup.show(moreButton, 0, moreButton.height)
+  }
+
+  private fun clearBrowsingData() {
+    manager.clearHistory()
+    BrowserPrivacy.clearCookiesAndConnections {
+      SwingUtilities.invokeLater {
+        manager.currentTab?.controller?.reloadIgnoringCache()
+        Notifications.Bus.notify(
+          Notification(
+            MessageBundle.message("plugin.group"),
+            MessageBundle.message("privacy.cleared.title"),
+            MessageBundle.message("privacy.cleared.desc"),
+            com.intellij.notification.NotificationType.INFORMATION
+          )
+        )
+      }
     }
   }
 
@@ -284,7 +487,7 @@ class BrowserPanel(
 
     val tabComponent = JPanel(FlowLayout(FlowLayout.LEFT, 5, 0)).apply {
       isOpaque = false
-      add(javax.swing.JLabel(tab.title))
+      add(javax.swing.JLabel(displayTitle(tab)))
       add(closeButton)
     }
 
@@ -320,6 +523,7 @@ class BrowserPanel(
       reloadButton.isEnabled = false
       homeButton.isEnabled = false
       starButton.isEnabled = false
+      devToolsButton.isEnabled = false
       historyButton.isEnabled = false
       goButton.isEnabled = false
       return
@@ -357,7 +561,7 @@ class BrowserPanel(
         )
         val tabComponent = tabs.getTabComponentAt(index) as? JPanel
         val label = tabComponent?.getComponent(0) as? javax.swing.JLabel
-        label?.text = tab.title
+        label?.text = displayTitle(tab)
       }
     }
   }
@@ -388,7 +592,8 @@ class BrowserPanel(
         tabs.setTitleAt(index, state.title)
         val tabComponent = tabs.getTabComponentAt(index) as? JPanel
         val label = tabComponent?.getComponent(0) as? javax.swing.JLabel
-        label?.text = state.title
+        val tab = manager.allTabs[index]
+        label?.text = displayTitle(tab)
       }
     }
   }
@@ -413,6 +618,7 @@ class BrowserPanel(
       reloadButton.isEnabled = true
       homeButton.isEnabled = true
       starButton.isEnabled = true
+      devToolsButton.isEnabled = true
       historyButton.isEnabled = manager.getHistories().isNotEmpty()
       goButton.isEnabled = true
 
@@ -421,6 +627,15 @@ class BrowserPanel(
           AllIcons.Actions.Suspend
         else
           AllIcons.Actions.Refresh
+
+      val isHttp = state.url.startsWith("http://", ignoreCase = true)
+      securityLabel.text = if (isHttp) "⚠" else if (state.url.startsWith("https://")) "🔒" else ""
+      securityLabel.foreground = if (isHttp) Color(0xC7, 0x54, 0x50) else Color(0x4F, 0x8A, 0x5B)
+      securityLabel.toolTipText = when {
+        isHttp -> MessageBundle.message("security.insecure")
+        state.url.startsWith("https://") -> MessageBundle.message("security.secure")
+        else -> null
+      }
 
       val isBookmarked = manager.getBookmarks().any { it.url == state.url }
       starButton.icon = if (isBookmarked) AllIcons.Nodes.Favorite else AllIcons.Nodes.NotFavoriteOnHover
@@ -434,7 +649,11 @@ class BrowserPanel(
 
   private fun openNewTab(url: String = BrowserController.HOME_URL) = manager.newTab(url)
 
-  private fun reloadCurrentTab() = manager.currentTab?.controller?.reload()
+  private fun reloadOrStopCurrentTab() {
+    manager.currentTab?.let {
+      if (it.state.isLoading) it.controller.stop() else it.controller.reload()
+    }
+  }
 
   private fun goBack() = manager.currentTab?.controller?.back()
 
@@ -448,6 +667,9 @@ class BrowserPanel(
       manager.currentTab?.controller?.open(url)
     }
   }
+
+  private fun displayTitle(tab: BrowserTab): String =
+    if (tab.isPrivate) "◉ ${tab.title}" else tab.title
 
   private fun updateToolbar() {
     val state = manager.currentTab?.state
@@ -473,7 +695,7 @@ class BrowserPanel(
         )
         val tabComponent = tabs.getTabComponentAt(index) as? JPanel
         val label = tabComponent?.getComponent(0) as? javax.swing.JLabel
-        label?.text = tab.state.title
+        label?.text = displayTitle(tab)
 
       }
     }

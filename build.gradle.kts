@@ -30,8 +30,7 @@ dependencies {
     // Add plugin dependencies for compilation here, for example:
     // bundledPlugin("com.intellij.java")
   }
-  compileOnly("com.jetbrains.intellij.libraries:libraries-jcef:261.26222.72")
-//  compileOnly("com.jetbrains.intellij.libraries:libraries-jcef:262.8665.258")
+  compileOnly("org.jetbrains.intellij.deps.jcef:jcef:137.0.17-gf354b0e-chromium-137.0.7151.104-api-1.21-261-b50")
 }
 
 idea {
